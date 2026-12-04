@@ -1,6 +1,36 @@
-// Replace this file on your server with the text you want to show.
-function greet(name) {
-    return `Hello, ${name}! <b>HTML is shown as text, not rendered.</b>`;
-}
+REPORT zsomv_so_sernr_check.
 
-console.log(greet("World"));
+START-OF-SELECTION.
+  DATA(lv_vbeln) = CONV vbeln_va( '00XXXXXXXX' ).   " live order, leading zeros
+
+  SELECT vk~vbeln,
+         vk~auart,
+         vp~posnr,
+         vp~matnr          AS item_matnr,
+         s2~obknr,
+         s2~anzsn          AS ser_count,
+         ob~obzae,
+         ob~sernr,
+         ob~matnr          AS ser_matnr,
+         ob~equnr,
+         eq~erdat          AS equi_created
+    FROM vbak AS vk
+    INNER JOIN vbap AS vp
+      ON  vp~vbeln = vk~vbeln
+    LEFT OUTER JOIN ser02 AS s2
+      ON  s2~sdaufnr = vp~vbeln
+      AND s2~posnr   = vp~posnr
+    LEFT OUTER JOIN objk AS ob
+      ON  ob~obknr = s2~obknr
+      AND ob~taser = 'SER02'
+    LEFT OUTER JOIN equi AS eq
+      ON  eq~equnr = ob~equnr
+    WHERE vk~vbeln = @lv_vbeln
+    ORDER BY vp~posnr, ob~sernr
+    INTO TABLE @DATA(lt_result).
+
+  IF lt_result IS INITIAL.
+    WRITE: / 'Order not in VBAK (archived or wrong number):', lv_vbeln.
+  ELSE.
+    cl_demo_output=>display( lt_result ).
+  ENDIF.
