@@ -1,0 +1,6 @@
+// Replace this file on your server with the text you want to show.
+function greet(name) {
+    return `Hello, ${name}! <b>HTML is shown as text, not rendered.</b>`;
+}
+
+console.log(greet("World"));
