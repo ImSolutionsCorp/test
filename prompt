@@ -1,0 +1,11 @@
+Read this repo (CAP + BPA, Instandhaltungsantrag) and answer the questions below. For every answer, cite file:line and add a short code snippet where it helps. Keep answers short and simple.
+
+1) Where is the business logic written? How is the nextStage logic built (srv/rules.js, process-service.js)? How does it decide the next step: Approve/Return/Reject, the €10,000 limit, resubmitStage, NEEDS_CORRECTION?
+
+2) Where and how is the request sent to BPA (srv/workflow.js)? Which endpoint, which destination (MR_BPA_API), which payload (requestId, startStage)? How does auth work? What happens on failure (TECHNICAL_ERROR, retryWorkflowStart)?
+
+3) After final approval, how is the cost deducted from the budget? Is a separate request sent, or is it calculated in the BudgetBalances view (db/schema.cds)? Which status, fields and conditions are needed?
+
+4) How do I run the app locally? Step by step: npm install, npm run watch, mock users and passwords (package.json), BPA mock, Fiori app URLs, npm test.
+
+5) How can I test locally with real Postgres data? Hybrid profile, cf ssh tunnel, CDS_ENV=hybrid, cds bind, required service keys. What are the risks (writing to prod data)? What is the safe way?
