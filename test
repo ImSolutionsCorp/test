@@ -1,18 +1,15 @@
 Hello Authorization Team,
 
-I would like to request the necessary authorizations to call the Function Module **SALESORDER_GET_SERIAL_NUMBERS** via RFC from the following SAP systems:
+We need additional authorizations for the RFC users to read Serial Number data of Sales Orders from the old systems (JE5/JQ5/JP5).
 
-- **PE2** – Client 115, User: `C-CONF-M-PE2`
-- **PQ2**
-- **PR**
+Below, you can find the RFC destinations in PE2/PQ2/PR2 (and later also in JP2), along with the corresponding users in the respective systems.
 
-Could you please provide the required RFC execution authorizations for this Function Module in the respective systems?
-
-I have attached a screenshot of the RFC destination configuration in PE2 (Client 115) for reference.
+Could you please provide the necessary authorizations for these users in the old systems to execute the Function Module **SALESORDER_GET_SERIAL_NUMBERS**?
 
 Thank you in advance for your support.
 
 Best regards,  
+
 
 
 
