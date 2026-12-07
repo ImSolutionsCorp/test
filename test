@@ -1,3 +1,21 @@
+Hello Authorization Team,
+
+I would like to request the necessary authorizations to call the Function Module **SALESORDER_GET_SERIAL_NUMBERS** via RFC from the following SAP systems:
+
+- **PE2** – Client 115, User: `C-CONF-M-PE2`
+- **PQ2**
+- **PR**
+
+Could you please provide the required RFC execution authorizations for this Function Module in the respective systems?
+
+I have attached a screenshot of the RFC destination configuration in PE2 (Client 115) for reference.
+
+Thank you in advance for your support.
+
+Best regards,  
+
+
+
 REPORT zsomv_so_sernr_check.
 
 START-OF-SELECTION.
