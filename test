@@ -1,51 +1,30 @@
-Hello Authorization Team,
+DATA: sales_documents TYPE STANDARD TABLE OF sales_key,
+      order_items     TYPE STANDARD TABLE OF bapisdit,
+      serials         TYPE STANDARD TABLE OF material_serial_num.
 
-We need additional authorizations for the RFC users to read Serial Number data of Sales Orders from the old systems (JE5/JQ5/JP5).
+sales_documents = VALUE #( ( vbeln = '0017660591' ) ).
 
-Below, you can find the RFC destinations in PE2/PQ2/PR2 (and later also in JP2), along with the corresponding users in the respective systems.
+" 1) material from the source order item
+CALL FUNCTION 'BAPISDORDER_GETDETAILEDLIST'
+  DESTINATION 'JE5_115_VARIANTCONF'
+  EXPORTING
+    i_bapi_view     = VALUE order_view( item = abap_true )
+  TABLES
+    sales_documents = sales_documents
+    order_items_out = order_items.
 
-Could you please provide the necessary authorizations for these users in the old systems to execute the Function Module **SALESORDER_GET_SERIAL_NUMBERS**?
+DATA(material) = VALUE #( order_items[ itm_number = '000010' ]-material OPTIONAL ).
 
-Thank you in advance for your support.
+" 2) serials of that material
+CALL FUNCTION 'SELECT_MATERIAL_SERIAL_NRS'
+  DESTINATION 'JE5_115_VARIANTCONF'
+  EXPORTING
+    i_matnr           = material
+  TABLES
+    et_serial_numbers = serials
+  EXCEPTIONS
+    system_failure        = 1
+    communication_failure = 2
+    OTHERS                = 3.
 
-Best regards,  
-
-
-
-
-REPORT zsomv_so_sernr_check.
-
-START-OF-SELECTION.
-  DATA(lv_vbeln) = CONV vbeln_va( '00XXXXXXXX' ).   " live order, leading zeros
-
-  SELECT vk~vbeln,
-         vk~auart,
-         vp~posnr,
-         vp~matnr          AS item_matnr,
-         s2~obknr,
-         s2~anzsn          AS ser_count,
-         ob~obzae,
-         ob~sernr,
-         ob~matnr          AS ser_matnr,
-         ob~equnr,
-         eq~erdat          AS equi_created
-    FROM vbak AS vk
-    INNER JOIN vbap AS vp
-      ON  vp~vbeln = vk~vbeln
-    LEFT OUTER JOIN ser02 AS s2
-      ON  s2~sdaufnr = vp~vbeln
-      AND s2~posnr   = vp~posnr
-    LEFT OUTER JOIN objk AS ob
-      ON  ob~obknr = s2~obknr
-      AND ob~taser = 'SER02'
-    LEFT OUTER JOIN equi AS eq
-      ON  eq~equnr = ob~equnr
-    WHERE vk~vbeln = @lv_vbeln
-    ORDER BY vp~posnr, ob~sernr
-    INTO TABLE @DATA(lt_result).
-
-  IF lt_result IS INITIAL.
-    WRITE: / 'Order not in VBAK (archived or wrong number):', lv_vbeln.
-  ELSE.
-    cl_demo_output=>display( lt_result ).
-  ENDIF.
+BREAK-POINT.
