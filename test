@@ -1,18 +1,13 @@
-Hi Dear Authorization Team,
+Hi team,
 
-A short update to my previous request.
+Thank you for providing the access.
 
-Unfortunately, the standard function module SALESORDER_GET_SERIAL_NUMBERS did not work as expected. Although it is marked as remote-enabled, external RFC calls are blocked at code level (SAP Note 2402879): when it is called from another system, it returns no data. This cannot be solved by authorizations.
+However, the user C-CONF-M-PE2 still gets an authorization error (SU53) when calling RFC function module ZSALESORDER_GET_SERIAL_NUMBERS. The missing authorization is:
 
-To solve this, we have created a new remote-enabled function module, ZSALESORDER_GET_SERIAL_NUMBERS, in the old systems.
+Authorization object: C_TCLA_BKA (Authorization for Class Types)
+Field: KLART (Class Type)
+Value: 002 (Equipment, table EQUI)
 
-Could you therefore please grant the RFC users below the authorization to execute the new function module ZSALESORDER_GET_SERIAL_NUMBERS (authorization object S_RFC, RFC_TYPE = FUNC, RFC_NAME = ZSALESORDER_GET_SERIAL_NUMBERS) in the old systems (JE5/JQ5/JP5)? Access to the standard function module SALESORDER_GET_SERIAL_NUMBERS is no longer needed.
+Could you please add this authorization to the user?
 
-- PE2 – Client 115, User: "C-CONF-M-PE2"
-- PQ2 – Client 100, User: "C-CONF-M-PQ2"
-- PR2 – Client 100, User: "C-CONF-M-PR2"
-- JP2 – later
-
-Thank you in advance for your support.
-
-Best regards
+Thank you!
