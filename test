@@ -1,30 +1,18 @@
-DATA: sales_documents TYPE STANDARD TABLE OF sales_key,
-      order_items     TYPE STANDARD TABLE OF bapisdit,
-      serials         TYPE STANDARD TABLE OF material_serial_num.
+Hi Dear Authorization Team,
 
-sales_documents = VALUE #( ( vbeln = '0017660591' ) ).
+A short update to my previous request.
 
-" 1) material from the source order item
-CALL FUNCTION 'BAPISDORDER_GETDETAILEDLIST'
-  DESTINATION 'JE5_115_VARIANTCONF'
-  EXPORTING
-    i_bapi_view     = VALUE order_view( item = abap_true )
-  TABLES
-    sales_documents = sales_documents
-    order_items_out = order_items.
+Unfortunately, the standard function module SALESORDER_GET_SERIAL_NUMBERS did not work as expected. Although it is marked as remote-enabled, external RFC calls are blocked at code level (SAP Note 2402879): when it is called from another system, it returns no data. This cannot be solved by authorizations.
 
-DATA(material) = VALUE #( order_items[ itm_number = '000010' ]-material OPTIONAL ).
+To solve this, we have created a new remote-enabled function module, ZSALESORDER_GET_SERIAL_NUMBERS, in the old systems.
 
-" 2) serials of that material
-CALL FUNCTION 'SELECT_MATERIAL_SERIAL_NRS'
-  DESTINATION 'JE5_115_VARIANTCONF'
-  EXPORTING
-    i_matnr           = material
-  TABLES
-    et_serial_numbers = serials
-  EXCEPTIONS
-    system_failure        = 1
-    communication_failure = 2
-    OTHERS                = 3.
+Could you therefore please grant the RFC users below the authorization to execute the new function module ZSALESORDER_GET_SERIAL_NUMBERS (authorization object S_RFC, RFC_TYPE = FUNC, RFC_NAME = ZSALESORDER_GET_SERIAL_NUMBERS) in the old systems (JE5/JQ5/JP5)? Access to the standard function module SALESORDER_GET_SERIAL_NUMBERS is no longer needed.
 
-BREAK-POINT.
+- PE2 – Client 115, User: "C-CONF-M-PE2"
+- PQ2 – Client 100, User: "C-CONF-M-PQ2"
+- PR2 – Client 100, User: "C-CONF-M-PR2"
+- JP2 – later
+
+Thank you in advance for your support.
+
+Best regards
