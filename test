@@ -1,315 +1,38 @@
-REPORT zsomv_test_sernum_migration.
-
-PARAMETERS p_test AS CHECKBOX DEFAULT 'X'.   " X = simulate only, nothing is posted
-
-*----------------------------------------------------------------------*
-* Test: read serial numbers from old system, post them to target order
-*----------------------------------------------------------------------*
-CLASS lcl_serial_test DEFINITION FINAL.
-
-  PUBLIC SECTION.
-    TYPES serials TYPE STANDARD TABLE OF material_serial_num WITH EMPTY KEY.
-    TYPES sernrs  TYPE STANDARD TABLE OF gernr WITH EMPTY KEY.
-
-    TYPES: BEGIN OF target_item,
-             product        TYPE matnr,
-             order_quantity TYPE kwmeng,
-             item_category  TYPE pstyv,
-             order_type     TYPE auart,
-             sold_to_party  TYPE kunnr,
-             serial_profile TYPE serail,
-           END OF target_item.
-
-    METHODS constructor
-      IMPORTING context   TYPE zif_so_varconf_mig_reader=>sales_order_context
-                test_mode TYPE abap_bool.
-
-    METHODS run.
-
-  PRIVATE SECTION.
-    DATA context   TYPE zif_so_varconf_mig_reader=>sales_order_context.
-    DATA test_mode TYPE abap_bool.
-
-    METHODS get_destination
-      RETURNING VALUE(result) TYPE rfcdest.
-
-    METHODS read_source_serials
-      RETURNING VALUE(result) TYPE serials.
-
-    METHODS read_target_item
-      RETURNING VALUE(result) TYPE target_item.
-
-    METHODS read_target_serials
-      RETURNING VALUE(result) TYPE serials.
-
-    METHODS get_serials_to_add
-      IMPORTING source_serials TYPE serials
-                target_serials TYPE serials
-      RETURNING VALUE(result)  TYPE sernrs.
-
-    METHODS is_valid
-      IMPORTING item           TYPE target_item
-                target_count   TYPE i
-                serials_to_add TYPE sernrs
-      RETURNING VALUE(result)  TYPE abap_bool.
-
-    METHODS post_serials
-      IMPORTING item           TYPE target_item
-                serials_to_add TYPE sernrs
-      RETURNING VALUE(result)  TYPE abap_bool.
-
-    METHODS verify.
-
-ENDCLASS.
-
-
-CLASS lcl_serial_test IMPLEMENTATION.
-
-  METHOD constructor.
-    me->context   = context.
-    me->test_mode = test_mode.
-  ENDMETHOD.
-
-
-  METHOD run.
-    " 1) source serials from old system
-    DATA(source_serials) = read_source_serials( ).
-    IF source_serials IS INITIAL.
-      WRITE: / 'No serials on source item - nothing to do'.
-      RETURN.
-    ENDIF.
-
-    " 2) target item data
-    DATA(item) = read_target_item( ).
-    IF item IS INITIAL.
-      RETURN.
-    ENDIF.
-
-    " 3) serials already on target
-    DATA(target_serials) = read_target_serials( ).
-
-    " 4) difference
-    DATA(serials_to_add) = get_serials_to_add( source_serials = source_serials
-                                               target_serials = target_serials ).
-
-    " 5) checks
-    IF is_valid( item           = item
-                 target_count   = lines( target_serials )
-                 serials_to_add = serials_to_add ) = abap_false.
-      RETURN.
-    ENDIF.
-
-    IF test_mode = abap_true.
-      WRITE: / 'TEST MODE - nothing posted'.
-      RETURN.
-    ENDIF.
-
-    " 6) post
-    IF post_serials( item           = item
-                     serials_to_add = serials_to_add ) = abap_false.
-      RETURN.
-    ENDIF.
-
-    " 7) verify
-    verify( ).
-  ENDMETHOD.
-
-
-  METHOD get_destination.
-    result = SWITCH #( sy-sysid
-      WHEN zif_so_varconf_mig_constants=>system_id-pe2 THEN zif_so_varconf_mig_constants=>target_system-je5
-      WHEN zif_so_varconf_mig_constants=>system_id-pq2 THEN zif_so_varconf_mig_constants=>target_system-jq5
-      WHEN zif_so_varconf_mig_constants=>system_id-pr2 THEN zif_so_varconf_mig_constants=>target_system-jr5
-      WHEN zif_so_varconf_mig_constants=>system_id-pp2 THEN zif_so_varconf_mig_constants=>target_system-jp5 ).
-  ENDMETHOD.
-
-
-  METHOD read_source_serials.
-    DATA rfc_message TYPE c LENGTH 255.
-
-    DATA(destination) = get_destination( ).
-    IF destination IS INITIAL.
-      WRITE: / 'No RFC destination for system', sy-sysid.
-      RETURN.
-    ENDIF.
-
-    CALL FUNCTION 'ZSALESORDER_GET_SERIAL_NUMBERS'
-      DESTINATION destination
-      EXPORTING
-        sales_doc             = context-salesordersource
-      TABLES
-        et_serial_numbers     = result
-      EXCEPTIONS
-        system_failure        = 1 MESSAGE rfc_message
-        communication_failure = 2 MESSAGE rfc_message
-        OTHERS                = 3.
-
-    IF sy-subrc <> 0.
-      WRITE: / 'RFC error:', sy-subrc, rfc_message.
-      CLEAR result.
-      RETURN.
-    ENDIF.
-
-    DELETE result WHERE item_number <> context-salesorderitemsource.
-
-    WRITE: / 'Source serials (item', context-salesorderitemsource, '):', lines( result ).
-  ENDMETHOD.
-
-
-  METHOD read_target_item.
-    SELECT SINGLE FROM I_SalesOrderItem AS item
-           INNER JOIN vbap ON  vbap~vbeln = item~SalesOrder
-                           AND vbap~posnr = item~SalesOrderItem
-      FIELDS item~Product                     AS product,
-             item~OrderQuantity               AS order_quantity,
-             item~SalesOrderItemCategory      AS item_category,
-             item~\_SalesOrder-SalesOrderType AS order_type,
-             item~\_SalesOrder-SoldToParty    AS sold_to_party,
-             vbap~serail                      AS serial_profile
-      WHERE item~SalesOrder     = @context-salesordertarget
-        AND item~SalesOrderItem = @context-salesorderitemtarget
-      INTO CORRESPONDING FIELDS OF @result.
-
-    IF sy-subrc <> 0.
-      WRITE: / 'Target item not found (or no authorization - DCL)'.
-      RETURN.
-    ENDIF.
-
-    WRITE: / 'Target material:', result-product,
-           / 'Order type     :', result-order_type,
-           / 'Item category  :', result-item_category,
-           / 'Sold-to party  :', result-sold_to_party,
-           / 'Serial profile :', result-serial_profile,
-           / 'Order quantity :', result-order_quantity.
-  ENDMETHOD.
-
-
-  METHOD read_target_serials.
-    " local call in target system - not blocked
-    CALL FUNCTION 'SALESORDER_GET_SERIAL_NUMBERS'
-      EXPORTING
-        sales_doc         = context-salesordertarget
-      TABLES
-        et_serial_numbers = result.
-
-    DELETE result WHERE item_number <> context-salesorderitemtarget.
-
-    WRITE: / 'Serials already on target:', lines( result ).
-  ENDMETHOD.
-
-
-  METHOD get_serials_to_add.
-    LOOP AT source_serials INTO DATA(source_serial).
-      IF NOT line_exists( target_serials[ serial_number = source_serial-serial_number ] ).
-        APPEND CONV gernr( source_serial-serial_number ) TO result.
-      ENDIF.
-    ENDLOOP.
-
-    WRITE: / 'Serials to add:', lines( result ).
-    LOOP AT result INTO DATA(sernr).
-      WRITE: / '  ', sernr.
-    ENDLOOP.
-  ENDMETHOD.
-
-
-  METHOD is_valid.
-    result = abap_false.
-
-    IF item-serial_profile IS INITIAL.
-      WRITE: / 'ERROR: target item has no serial number profile'.
-      RETURN.
-    ENDIF.
-
-    IF serials_to_add IS INITIAL.
-      WRITE: / 'Nothing to add'.
-      RETURN.
-    ENDIF.
-
-    IF target_count + lines( serials_to_add ) > item-order_quantity.
-      WRITE: / 'ERROR: serial count exceeds order quantity'.
-      RETURN.
-    ENDIF.
-
-    result = abap_true.
-  ENDMETHOD.
-
-
-  METHOD post_serials.
-    DATA error_found TYPE abap_bool.
-
-    LOOP AT serials_to_add INTO DATA(sernr).
-      CALL FUNCTION 'SERNR_ADD_TO_AU'
-        EXPORTING
-          sernr                 = sernr
-          profile               = item-serial_profile
-          material              = item-product
-          quantity              = item-order_quantity
-          document              = context-salesordertarget
-          item                  = context-salesorderitemtarget
-          debitor               = item-sold_to_party
-          vbtyp                 = 'C'                 " sales order
-          sd_auart              = item-order_type
-          sd_postyp             = item-item_category
-        EXCEPTIONS
-          konfigurations_error  = 1
-          serialnumber_errors   = 2
-          serialnumber_warnings = 3
-          no_profile_operation  = 4
-          OTHERS                = 5.
-
-      CASE sy-subrc.
-        WHEN 0.
-          WRITE: / 'OK     ', sernr.
-        WHEN 3.
-          WRITE: / 'WARNING', sernr.
-        WHEN OTHERS.
-          WRITE: / 'ERROR  ', sernr, 'subrc', sy-subrc.
-          IF sy-msgid IS NOT INITIAL.
-            MESSAGE ID sy-msgid TYPE 'S' NUMBER sy-msgno
-                    WITH sy-msgv1 sy-msgv2 sy-msgv3 sy-msgv4 INTO DATA(msg).
-            WRITE: / '        ', msg.
-          ENDIF.
-          error_found = abap_true.
-      ENDCASE.
-    ENDLOOP.
-
-    IF error_found = abap_true.
-      ROLLBACK WORK.
-      WRITE: / 'Errors found - ROLLBACK, nothing posted'.
-      result = abap_false.
-      RETURN.
-    ENDIF.
-
-    CALL FUNCTION 'SERIAL_LISTE_POST_AU'.
-    COMMIT WORK AND WAIT.
-
-    result = abap_true.
-  ENDMETHOD.
-
-
-  METHOD verify.
-    DATA(serials_after) = read_target_serials( ).
-
-    SELECT SINGLE anzsn FROM vbap
-      WHERE vbeln = @context-salesordertarget
-        AND posnr = @context-salesorderitemtarget
-      INTO @DATA(anzsn_after).
-
-    WRITE: / 'ANZSN after:', anzsn_after.
-  ENDMETHOD.
-
-ENDCLASS.
-
-
-*----------------------------------------------------------------------*
-START-OF-SELECTION.
-
-  " static context: FILL
-  DATA(context) = VALUE zif_so_varconf_mig_reader=>sales_order_context(
-      salesordersource     = '00XXXXXXXX'
-      salesorderitemsource = '000010'
-      salesordertarget     = '00XXXXXXXX'
-      salesorderitemtarget = '000010' ).
-
-  NEW lcl_serial_test( context   = context
-                       test_mode = p_test )->run( ).
+SELECT FROM I_SalesOrderItem AS item
+       INNER JOIN vbap ON  vbap~vbeln = item~SalesOrder
+                       AND vbap~posnr = item~SalesOrderItem
+  FIELDS item~SalesOrder,
+         item~SalesOrderItem,
+         item~Product,
+         item~OrderQuantity,
+         vbap~serail
+  WHERE vbap~serail <> @space
+    AND NOT EXISTS ( SELECT obknr FROM ser02
+                       WHERE sdaufnr = item~SalesOrder
+                         AND posnr   = item~SalesOrderItem )
+  ORDER BY item~SalesOrder DESCENDING
+  INTO TABLE @DATA(targets_without_serials)
+  UP TO 50 ROWS.
+
+cl_demo_output=>display( targets_without_serials ).
+
+
+
+
+
+SELECT FROM ser02
+       INNER JOIN objk             ON objk~obknr = ser02~obknr
+       INNER JOIN I_SalesOrderItem AS item
+                                   ON  item~SalesOrder     = ser02~sdaufnr
+                                   AND item~SalesOrderItem = ser02~posnr
+  FIELDS item~SalesOrder,
+         item~SalesOrderItem,
+         item~Product,
+         item~OrderQuantity,
+         COUNT( objk~sernr ) AS serial_count
+  GROUP BY item~SalesOrder, item~SalesOrderItem, item~Product, item~OrderQuantity
+  ORDER BY item~SalesOrder DESCENDING
+  INTO TABLE @DATA(orders_with_serials)
+  UP TO 50 ROWS.
+
+cl_demo_output=>display( orders_with_serials ).
